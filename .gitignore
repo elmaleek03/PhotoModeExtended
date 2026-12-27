@@ -14,8 +14,12 @@
 /native-package/
 /package/
 /vise-package/
+/dist/
 /*.zip
 /*.tar.gz
+
+# Old source snapshots from before git
+/archive/
 
 # Generated from the ViceHook SDK by build-vise.cmd
 /vise_wrappers.h

@@ -13,5 +13,4 @@ copy /y "%VHR%\out\Release\ViceHook.dll" package\mods\ >nul || exit /b 1
 copy /y vicehook-photo.patch package\ >nul || exit /b 1
 for %%i in (NOTICE.md LICENSE) do copy /y "%VH%\%%i" package\ViceHook-%%i >nul || exit /b 1
 copy /y "%VH%\templates\cpp\SDK\LICENSE-nativedb" package\ >nul || exit /b 1
-copy /y VICEHOOK.md package\README.md >nul || exit /b 1
 powershell -NoProfile -Command "Compress-Archive -Path package\* -DestinationPath PhotoModeExtended-menu-win64.zip -Force -ErrorAction Stop"

@@ -1,4 +1,4 @@
-# Photo Mode Extended 0.9.3 — native Photo Mode
+# Photo Mode Extended — native Photo Mode
 
 Changes the game's own Photo Mode instead of adding a separate camera or menu.
 

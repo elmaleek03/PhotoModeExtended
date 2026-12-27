@@ -34,6 +34,7 @@
 #include "linux/platform.h"              // PengVIn: the same game code inside a Linux program
 #endif
 #include <vise.h>
+#include "version.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -1337,7 +1338,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api,vise_plugin_info_v1* info) {
     if(!api||!info||api->abi_major!=1||api->abi_minor<6||
        api->size<offsetof(vise_host_api_v1,unregister_hook)+sizeof(void*)) return VISE_ERR_ABI_MISMATCH;
     host=api;
-    *info={sizeof(*info),1,6,view("Photo Mode Extended"),view("0.9.3"),view("PhotoModeExtended")};
+    *info={sizeof(*info),1,6,view("Photo Mode Extended"),view(PME_VERSION),view("PhotoModeExtended")};
     if(!host->log||!host->register_tick||!host->unregister_tick||!host->register_hook||!host->unregister_hook||!host->target_image||!host->register_hud||!host->unregister_hud||!host->invoke_native) return VISE_ERR_NOT_SUPPORTED;
     seen=false;
     vise_target_image_info_v1 image{};
@@ -1359,9 +1360,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api,vise_plugin_info_v1* info) {
     if(status==VISE_OK) status=host->register_hud(host->ctx,drawHud,nullptr,&hudHook);
     if(status!=VISE_OK) cleanup();
     host->log(host->ctx,status==VISE_OK?VISE_LOG_INFO:VISE_LOG_ERROR,view(
-        status==VISE_OK?"PhotoModeExtended 0.9.3: native Photo Mode hooks installed":
-        status==VISE_ERR_NOT_FOUND?"PhotoModeExtended 0.9.3: this game build is not supported, nothing changed":
-        "PhotoModeExtended 0.9.3: could not install hooks, nothing changed"));
+        status==VISE_OK?"PhotoModeExtended " PME_VERSION ": native Photo Mode hooks installed":
+        status==VISE_ERR_NOT_FOUND?"PhotoModeExtended " PME_VERSION ": this game build is not supported, nothing changed":
+        "PhotoModeExtended " PME_VERSION ": could not install hooks, nothing changed"));
     return status;
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1*) { cleanup(); }

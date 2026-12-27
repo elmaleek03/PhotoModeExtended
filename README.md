@@ -1,60 +1,100 @@
 # Photo Mode Extended
 
-A native mod that extends the game's **own** Photo Mode: free camera, no camera collision, wider zoom and roll, light presets, and photos at 2X or 4X the screen's resolution. It does not add a separate camera or pause menu.
+Adds a free camera, wider zoom, roll, light presets and high-resolution photos to the game's own Photo Mode.
 
-It is C++ compiled to a native library that a mod loader puts into the running game:
+For game build **1.0.2.1**, offline story mode only. On any other build it changes nothing. See [CHANGELOG.md](CHANGELOG.md) for versions.
 
-| System | Output | Loaded by |
-| --- | --- | --- |
-| Windows x64 | `PhotoModeExtended.asi` (a DLL) | [VISE](https://github.com/letilav0/VISE), plugin ABI 1.6 or later |
-| Linux x64 | `libphoto_mode_extended.so` | PengVIn's own mod loader, interface 1.6 or later |
+## Features
 
-Current version: **0.9.3**. Works only with **game build 1.0.2.1**, in offline story mode. On any other build it changes nothing. The game and the launchers are not included.
+* **No collision:** the Photo Mode camera passes through walls and objects.
+* **Free camera:** fly anywhere instead of orbiting the character.
+* **More zoom and roll:** goes past the limits of the stock menu.
+* **Light presets:** save the lights you placed and load them somewhere else. Five slots.
+* **High-res photos:** 2X or 4X your screen's resolution, saved as PNG.
 
-## Launchers
+## Requirements
 
-| Launcher | How it works there |
-| --- | --- |
-| VODKA | Install VISE, then put the `.asi` in `plugins`. VISE plugins are separate from VODKA's native `mods` folder. |
-| Coroq | Does not load `.asi` files itself. It would need a loader that Coroq accepts as a script hook and that can host VISE plugins. Not tested. |
-| Other Windows runners | Should work where VISE 1.6+ ABI works. See VISE's own list of runners. |
-| PengVIn (Linux) | Uses the separate `.so` build. VISE is not needed. See [linux/README.md](linux/README.md). |
+* **Any Windows launcher with [VISE](https://github.com/letilav0/VISE) installed.** VISE needs plugin ABI 1.6 or later; the latest release is fine.
+* Game build **1.0.2.1**, offline story mode
+* Windows x64
+* A controller
 
-## Install on Windows
+VISE lists these launchers and runners as supported, among others: VODKA, Aura, LarpCity, CNF-Larp, DILIH, Jaxe, Sousa, MiniXS, LARPSLOP, ReVIctory, VIctory, Vesper, AmericasLauncher and Ignition. This mod has not been tested on each of them.
 
-1. Close the game and install VISE in the folder that holds the runner's `.exe`.
-2. Copy `PhotoModeExtended.asi` into the `plugins` folder there. Replace any older version; do not keep two.
-3. Start the game and open **Photo Mode** from the pause menu.
-4. If nothing changed, look for `PhotoModeExtended` in `vise.log`. `native Photo Mode hooks installed` means it loaded.
+* **Kelvaroq** uses its own VISE package: follow [VISE's Kelvaroq guide](https://github.com/letilav0/VISE/blob/main/docs/kelvaroq.md).
+* **Coroq** does not load `.asi` files itself, and this mod has not been tested there.
+* **PengVIn (Linux)** has a separate version that does not need VISE: see [linux/README.md](linux/README.md).
 
-To uninstall, delete the file and restart the game.
+## How To Install
+
+### 1. Install VISE
+
+Skip this if your launcher already has it.
+
+1. Close the game and the launcher.
+2. Download `VISE-Runner-Bundle-<version>-windows-x64.zip` from [VISE's releases](https://github.com/letilav0/VISE/releases/latest).
+3. Extract the whole zip and run `Install-VISE.cmd`. If it does not find your launcher, select the folder that holds the runner's `.exe` (for example `vodka.exe`), not the game's folder.
+
+That folder should now contain `xinput1_4.dll`, `vise_core.dll`, `vise.ini` and a `plugins` folder.
+
+### 2. Install Photo Mode Extended
+
+1. Extract `PhotoModeExtended-Native-<version>.zip`.
+2. Copy `PhotoModeExtended.asi` into the `plugins` folder from step 1, replacing any older version:
+
+   ```
+   runner folder\
+     vodka.exe              (or your runner's .exe)
+     xinput1_4.dll
+     vise_core.dll
+     vise.ini
+     plugins\
+       PhotoModeExtended.asi
+   ```
+
+3. Start the game from your launcher and open **Photo Mode** from the pause menu. A button guide appears at the right edge of the screen.
+
+Keep the `.asi` extension: VISE does not load a plugin renamed to `.dll`. In VODKA, use VISE's `plugins` folder, not `mods`.
+
+If nothing changed, see [Troubleshooting](#troubleshooting).
+
+**To update,** close the game and replace the `.asi`. **To uninstall,** delete it.
 
 ## Controls
 
-A controller is needed. Xbox names are in brackets.
+| PlayStation | Xbox | Action |
+| --- | --- | --- |
+| Options or Share | Menu or View | Switch between orbit and free camera |
+| Left stick / right stick | Left stick / right stick | Fly / look (free camera) |
+| R2 / L2 | RT / LT | Rise / sink (free camera) |
+| Options + D-pad up / down | Menu + D-pad up / down | Zoom in / out |
+| Options + D-pad left / right | Menu + D-pad left / right | Roll |
+| Options + R1 | Menu + RB | Open the extra tab |
 
-| Buttons | What they do |
+The extra tab holds light presets, look sensitivity, fly speed and high-res photo. Photos go to `Pictures\PhotoModeExtended`.
+
+See [NATIVE.md](NATIVE.md) for the full manual.
+
+## Troubleshooting
+
+Search `vise.log`, beside the runner's `.exe`, for `PhotoModeExtended`:
+
+| Message | Meaning |
 | --- | --- |
-| Options or Share (Menu or View) | Switch between orbit camera and free camera |
-| Left stick / right stick | Fly / look, in free camera |
-| R2 / L2 (RT / LT) | Rise / sink, in free camera |
-| Options + D-pad up / down | Zoom in / out (field of view) |
-| Options + D-pad left / right | Roll |
-| Options + R1 | Open the extra tab: light presets, look and fly speed, high-res photo |
+| `native Photo Mode hooks installed` | The mod loaded correctly |
+| `this game build is not supported` | The game is not build 1.0.2.1 |
+| `could not install hooks` | The mod could not start; another mod may use the same game functions |
+| No lines at all | VISE is not running, or the file is not in `plugins` |
 
-High-res photos are saved as PNG in `Pictures\PhotoModeExtended`. The full manual, including light presets, high-res photo tips and log messages, is in [NATIVE.md](NATIVE.md).
+Known limits:
 
-## Status
-
-* **Confirmed in game:** no collision, free camera, rise and sink, high-res photos.
-* **Tested offline only:** keeping zoom, roll and loaded lights in step with the stock menu (new in 0.9.3), and the PengVIn build.
-* **Not possible for now:** running time or shutter blur inside Photo Mode. Versions 0.8.0 to 0.8.2 tried it, and it hung or crashed the game.
+* The game's own button bar still says Zoom for L2/R2 in free camera.
+* After loading a light preset, open **Lighting** and choose an **Empty Slot** once per light to edit it. This is new in 0.9.3 and has only been tested offline.
+* Time cannot run inside Photo Mode. Earlier versions tried it, and it crashed the game.
 
 ## Build
 
-The tests run code from the real game executable without starting the game, so you need your own copy of build 1.0.2.1.
-
-**Windows** needs the Visual Studio C++ tools (x64) and a VISE source checkout:
+You need the Visual Studio C++ tools (x64), a VISE source checkout and your own copy of the game executable, which the tests use. They do not start the game.
 
 ```bat
 set VISE=C:\path\to\VISE
@@ -62,41 +102,28 @@ set GAME=C:\path\to\game_scarlett_master.exe
 build-native.cmd
 ```
 
-This builds the plugin, runs the tests and makes `PhotoModeExtended-Native-0.9.3.zip`. The plugin itself is in `native-package\plugins`.
+This tests the plugin and leaves it in `native-package\plugins`.
 
-**Linux** needs g++ 13 and zlib1g-dev:
+## Release
 
-```sh
-GAME=/path/game_scarlett_master.exe VISE=/path/to/VISE linux/build.sh
-```
+The version lives only in `version.h`. Release files go to `dist\<version>`, which git ignores.
 
-This makes `PhotoModeExtended-PengVIn-0.9.3.tar.gz`.
+1. `.\set-version.ps1 0.9.4` changes `version.h` and starts a section in `CHANGELOG.md`. Fill that in.
+2. `.\release.ps1 -Check` builds, tests and packages both systems into `native-build\candidate`. Try the plugin in the game.
+3. Commit, then run `.\release.ps1`. It builds and tests again, writes the packages and `SHA256SUMS.txt` to `dist\0.9.4`, and adds the git tag `v0.9.4`. It pushes nothing.
 
-For a new version, change the number in `native_photo.cpp`, `build-native.cmd`, `linux/build.sh`, `linux/mod.toml`, `NATIVE.md`, `linux/README.md` and this file.
+A release needs a clean `main` branch and never overwrites an existing version. Set `VISE` and `GAME` as above. The Linux build runs in WSL with g++ 13 and zlib1g-dev; `-SkipLinux` leaves it out.
+
+Version numbers: raise the last one for fixes, the middle one for new features.
 
 ## Source
 
-| Files | What they are |
-| --- | --- |
-| `native_photo.cpp` | The mod, shared by Windows and Linux |
-| `hires.h`, `window_shot.h` | Joining high-res photo parts; capturing the game window on Windows |
-| `linux/` | PengVIn host, platform code, build script and readme |
-| `native-test.cpp`, `hires-test.cpp`, `test-scene.h` | Offline tests |
-| `native-recorder.cpp`, `native-recorder-test.cpp`, `build-recorder.cmd` | Developer tool that logs the game's script calls in Photo Mode. Not part of the mod |
-
-Two older editions are kept for reference. They used their own camera and panel, and share `photo.cpp`, `camera.h` and `controller.h`:
-
-| Edition | Output | Build | Manual |
-| --- | --- | --- | --- |
-| ViceHook preview | `ZPhotoModeExtended.dll` and a modified `ViceHook.dll`, for the `mods` folder | `build.cmd` | [VICEHOOK.md](VICEHOOK.md) |
-| VISE preview 0.4.1 | `PhotoModeExtended.asi` | `build-vise.cmd` | [VISE.md](VISE.md) |
-
-Do not install an older edition together with the current one.
+The mod is `native_photo.cpp`, with `hires.h` and `window_shot.h` for high-res photos. `photo.cpp`, `build.cmd` and `build-vise.cmd` belong to older editions and are not needed.
 
 ## Credits
 
-* [VISE](https://github.com/letilav0/VISE) by letilav0 (MIT): plugin interface.
-* PengVIn mod interface: [linux/PENGVIN-MOD-LICENSE](linux/PENGVIN-MOD-LICENSE). zlib, in the Linux build: [linux/ZLIB-LICENSE](linux/ZLIB-LICENSE).
-* [ViceHook](https://github.com/0x000NULL/vicehook) by 0x000NULL (MIT) and the ScriptHook VI NativeDB (CC BY 4.0): older editions only.
+* [VISE](https://github.com/letilav0/VISE) by letilav0 (MIT)
+* PengVIn mod interface ([licence](linux/PENGVIN-MOD-LICENSE)) and zlib ([licence](linux/ZLIB-LICENSE)), in the Linux version
+* [ViceHook](https://github.com/0x000NULL/vicehook) by 0x000NULL (MIT) and the ScriptHook VI NativeDB (CC BY 4.0), in the older editions
 
-This project has no licence of its own yet. It is unofficial and not affiliated with Rockstar Games or Take-Two.
+Unofficial. Not affiliated with Rockstar Games or Take-Two. The game is not included.

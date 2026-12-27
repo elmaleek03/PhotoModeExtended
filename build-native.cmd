@@ -42,4 +42,4 @@ if not exist native-build\part-menu\passed.txt exit /b 1
 del /q native-package\plugins\PhotoModeExtended.dat 2>nul
 copy /y "%VISE%\LICENSE" native-package\VISE-LICENSE >nul || exit /b 1
 copy /y NATIVE.md native-package\README.md >nul || exit /b 1
-powershell -NoProfile -Command "Compress-Archive -Path native-package\* -DestinationPath PhotoModeExtended-Native-0.9.3.zip -Force -ErrorAction Stop"
+echo Built and tested: native-package\plugins\PhotoModeExtended.asi

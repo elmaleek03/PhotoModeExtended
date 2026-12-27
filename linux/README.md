@@ -1,4 +1,4 @@
-# Photo Mode Extended 0.9.3 for PengVIn (Linux)
+# Photo Mode Extended for PengVIn (Linux)
 
 The same mod as the Windows version, as a native PengVIn mod. VISE is not needed. It changes the game's own Photo Mode instead of adding a separate camera or menu.
 
@@ -6,7 +6,7 @@ The same mod as the Windows version, as a native PengVIn mod. VISE is not needed
 
 1. Close the game. Unpack the archive into PengVIn's mods folder, normally `~/.local/share/PengVIn/mods`:
 
-       tar -xzf PhotoModeExtended-PengVIn-0.9.3.tar.gz -C ~/.local/share/PengVIn/mods
+       tar -xzf PhotoModeExtended-PengVIn-VERSION.tar.gz -C ~/.local/share/PengVIn/mods
 
 2. In the PengVIn launcher, open **Mods** and switch **Photo Mode Extended** on. New mods start switched off.
 3. Start the game and open **Photo Mode** from the pause menu.
