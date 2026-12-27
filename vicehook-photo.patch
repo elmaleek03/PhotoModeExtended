@@ -1,0 +1,183 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index da605a9..b050e3a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -23,7 +23,7 @@ add_library(minhook STATIC
+   ${minhook_SOURCE_DIR}/src/hde/hde64.c)
+ target_include_directories(minhook PUBLIC ${minhook_SOURCE_DIR}/include)
+ 
+-# Lua 5.4 for ViceMenu's Lua mods (docs/lua-api.md). Source only, built here; nothing extra to ship.
++if(NOT PHOTO_RUNTIME_ONLY)
+ FetchContent_Declare(lua
+   URL https://www.lua.org/ftp/lua-5.4.7.tar.gz
+   URL_HASH SHA256=9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30)
+@@ -41,6 +41,7 @@ add_library(lua54 STATIC ${LUA_SOURCES})
+ target_include_directories(lua54 PUBLIC ${lua_SOURCE_DIR}/src)
+ # The stock interpreter, source unchanged, to run a mod's offline tests (template-lua/README.md): build/Release/lua.exe
+ add_executable(lua ${LUA_SOURCES} ${lua_SOURCE_DIR}/src/lua.c)
++endif()
+ 
+ # The version info Windows shows for ViceHook.dll, ViceMenu.asi and the loader (src/versioninfo.rch): the version is read from
+ # kHookVersion in src/core.cpp, the one place it is set, into build/generated/vh_version.h.
+@@ -124,6 +125,9 @@ target_compile_definitions(ViceHook PRIVATE VH_COMMIT="${VH_COMMIT}")
+ if(VICEHOOK_RELEASE)
+   target_compile_definitions(ViceHook PRIVATE VH_RELEASE=1)
+ endif()
++if(PHOTO_RUNTIME_ONLY)
++  return()
++endif()
+ 
+ # The optional loader (loader/LOADER.md), shipped as a file of its own, never in the main zip: xinput1_4.dll beside a
+ # layer's program with no mods loader of its own hands every XInput call on to the system's and loads ViceHook.dll
+diff --git a/src/pause.cpp b/src/pause.cpp
+index 7648868..ddfbbd5 100644
+--- a/src/pause.cpp
++++ b/src/pause.cpp
+@@ -18,6 +18,7 @@
+ #include <cstdio>
+ #include <cstring>
+ #include <mutex>
++#include "photo_order.h"
+ 
+ namespace {
+ constexpr int kRows = 4;
+@@ -32,6 +33,7 @@ constexpr size_t kChildCount = 0x16C, kChildren = 0x170, kLabel = 0x198, kResolv
+ 
+ 
+ struct Row {
++    bool afterPhoto;
+     int id;  // 0: free
+     HMODULE module;
+     VhPauseRowFn fn;
+@@ -42,6 +44,7 @@ struct Row {
+     int opened;
+ };
+ Row g_rows[kRows];
++PhotoOrder g_order;
+ std::recursive_mutex g_lock;
+ int g_nextId = 1;
+ std::atomic<int> g_active{0};  // rows in use
+@@ -147,28 +150,48 @@ bool hasSettingsLabel(void* node, int depth, int* budget) {
+     }
+     return false;
+ }
++bool namedRow(void* row, const char* expected) {
++    int limit = 64;
++    for (auto* p = firstChild(row); p && limit--; p = at<void*>(p, kNextSibling)) {
++        const auto tag = at<const char*>(p, 0);
++        if (!tag || strcmp(tag, "Name") || !(at<uint8_t>(p,kFlags) & kValueArray)) continue;
++        const auto value = at<const char*>(p,0x50);
++        return value && at<uint32_t>(p,0x58) == strlen(expected)+1 && !strcmp(value,expected);
++    }
++    return false;
++}
+ bool probeAndInsert(void* element, int wanted) {
+     __try {
+-        void* kids[10];
++        void* kids[24];
+         int n = 0;
+-        for (void* c = firstChild(element); c && n < 10; c = at<void*>(c, kNextSibling)) kids[n++] = c;
++        for (void* c = firstChild(element); c && n < 24; c = at<void*>(c, kNextSibling)) kids[n++] = c;
+         g_probes[n > 9 ? 9 : n]++;
+         // 7 children: the game's own list. 8 under larp, whose boot patch puts its LARP settings row after Settings
+         // (larp-hle settings/pause/resources.rs). Settings is the 6th either way.
+-        if ((n != 7 && n != 8) || !wanted) return false;
++        if (n < 7 || n >= 24 || !wanted) return false;
+         for (int i = 0; i < 6; i++)
+             if (!firstChild(kids[i])) return false;
+         // The parsed nodes don't carry the row's name, so the file says it: the layout is in a read of an RBF0 buffer that holds the row's name and its
+         // text key (the pause menu's own file; read once, at the first pause open of a session; probe on 2026-12-19).
+         if (g_fileHolds != 3) return false;
+         g_labelled++;
+-        void* prev = kids[5];
+-        for (int i = 0; i < wanted; i++) {
+-            void* copy = g_copy(kids[5]);
+-            if (!copy) return false;
+-            g_insertAfter(copy, prev);
+-            prev = copy;
++        int photo = -1, settings = -1;
++        for (int i=0; i<n-1; ++i) {
++            if (photo < 0 && namedRow(kids[i],"PREFAB_List_Item_PhotoMode")) photo=i;
++            if (settings < 0 && namedRow(kids[i],kSettingsName)) settings=i;
+         }
++        if (settings<0 && (n==7 || n==8)) settings=5;
++        if (settings<0) return false;
++        PhotoOrder order = makeOrder(g_rows,photo,settings);
++        void* copies[kRows]{};
++        for(int k=0;k<kRows;k++) if(order.slot[k]>=0 && !(copies[k]=g_copy(kids[settings]))) return false;
++        void* prev=kids[settings];
++        for(int k=0;k<kRows;k++) if(copies[k]) {
++            if(k==order.special) g_insertAfter(copies[k],kids[photo]);
++            else {g_insertAfter(copies[k],prev);prev=copies[k];}
++        }
++        g_order=order;
++        vhLog("pause rows: Photo Mode index %d, Extended slot %d, Settings slot %d",photo,order.special<0?-1:order.slot[order.special],order.settings);
+         return true;
+     } __except (EXCEPTION_EXECUTE_HANDLER) {
+         turnOff("reading a layout faulted");
+@@ -342,21 +365,19 @@ bool findList(void* node, int depth, int* budget) {
+     const uint32_t n = at<uint32_t>(node, kChildCount);
+     void** kids = at<void**>(node, kChildren);
+     if (!kids || n > 512) return false;
+-    void* rows[16];
++    void* rows[32];
+     int r = 0;
+-    for (uint32_t i = 0; i < n && r < 16; i++)
++    for (uint32_t i = 0; i < n && r < 32; i++)
+         if (kids[i] && at<void*>(kids[i], 0) == g_vtRow) rows[r++] = kids[i];
+-    if (r >= 6 && hasLabel(rows[5], kSettingsLabel, 0, 0)) {
++    if (g_order.settings>=0 && r > g_order.settings && hasLabel(rows[g_order.settings], kSettingsLabel, 0, 0)) {
+         g_listNew = node != g_listNode;
+         g_listNode = node;
+         for (auto& row : g_rows) row.widget = nullptr;
+-        int k = 0;
+-        for (int i = 6; i < r; i++) {
+-            while (k < kRows && !g_rows[k].id) k++;
+-            if (k >= kRows) break;
++        for (int k=0;k<kRows;k++) {
++            int i=g_order.slot[k];
++            if(i<0 || i>=r || g_rows[k].id!=g_order.ids[k]) continue;
+             // a row of a list built just now still has the Settings label (it is relabelled), one of a list seen before has ours
+             if (hasLabel(rows[i], kSettingsLabel, 0, kTextBase + k + 1) || hasLabel(rows[i], kTextBase + k + 1, 0, 0)) g_rows[k].widget = rows[i];
+-            k++;
+         }
+         return true;
+     }
+@@ -748,6 +769,7 @@ VH_API int pauseRowAdd(const char* label, const char* text, VhPauseRowFn fn, voi
+         if (r.id) continue;
+         r = Row{};
+         r.id = g_nextId++, r.module = m, r.fn = fn, r.ctx = ctx;
++        r.afterPhoto = m && GetProcAddress(m,"PhotoModeExtendedEntry") && !strcmp(label,"Photo Mode Extended");
+         snprintf(r.label, sizeof(r.label), "%s", label);
+         snprintf(r.body, sizeof(r.body), "%s", text ? text : "");
+         textLabelSetFor(nullptr, kTextBase + static_cast<uint32_t>(&r - g_rows) + 1, r.label);  // the row's label (textlabel.cpp)
+diff --git a/src/photo_order.h b/src/photo_order.h
+new file mode 100644
+index 0000000..00b8d04
+--- /dev/null
++++ b/src/photo_order.h
+@@ -0,0 +1,24 @@
++#pragma once
++struct PhotoOrder {
++    int settings=-1, special=-1;
++    int slot[4]={-1,-1,-1,-1}, ids[4]={};
++};
++template<class Row> PhotoOrder makeOrder(const Row (&rows)[4],int photo,int settings) {
++    PhotoOrder p;
++    if(settings<0) return p;
++    p.settings=settings;
++    if(photo>=0 && photo<settings) {
++        for(int k=0;k<4;k++) if(rows[k].id && rows[k].afterPhoto) {
++            p.special=k;
++            p.slot[k]=photo+1;
++            ++p.settings;
++            break;
++        }
++    }
++    int next=p.settings+1;
++    for(int k=0;k<4;k++) if(rows[k].id) {
++        p.ids[k]=rows[k].id;
++        if(k!=p.special) p.slot[k]=next++;
++    }
++    return p;
++}

@@ -1,0 +1,26 @@
+# Compiler output
+*.obj
+*.exp
+*.lib
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.asi
+*.so
+
+# Build folders and release archives (made by the build scripts)
+/native-build/
+/native-package/
+/package/
+/vise-package/
+/*.zip
+/*.tar.gz
+
+# Generated from the ViceHook SDK by build-vise.cmd
+/vise_wrappers.h
+
+# Written by the mod and its tests
+PhotoModeExtended.dat
+PhotoModeExtended-trace.txt
+*.log

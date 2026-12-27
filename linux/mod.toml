@@ -1,0 +1,6 @@
+name = "Photo Mode Extended"
+version = "0.9.3"
+description = "Free camera, no collision, roll, wider zoom, light presets and 2X/4X photos in the game's own Photo Mode."
+library = "libphoto_mode_extended.so"
+enabled = false
+abi = "1.6"
