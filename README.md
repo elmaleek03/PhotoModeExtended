@@ -22,6 +22,7 @@ For game build **1.0.2.1**, offline story mode only. On any other build it chang
 VISE lists these launchers and runners as supported, among others: VODKA, Aura, LarpCity, CNF-Larp, DILIH, Jaxe, Sousa, MiniXS, LARPSLOP, ReVIctory, VIctory, Vesper, AmericasLauncher and Ignition. This mod has not been tested on each of them.
 
 * **Kelvaroq** uses its own VISE package: follow [VISE's Kelvaroq guide](https://github.com/letilav0/VISE/blob/main/docs/kelvaroq.md).
+* **Suspect Native** needs version 0.9.4 or later of this mod. Older versions stop the game from starting.
 * **Coroq** does not load `.asi` files itself, and this mod has not been tested there.
 * **PengVIn (Linux)** has a separate version that does not need VISE: see [linux/README.md](linux/README.md).
 
@@ -84,6 +85,7 @@ Search `vise.log`, beside the runner's `.exe`, for `PhotoModeExtended`:
 | `native Photo Mode hooks installed` | The mod loaded correctly |
 | `this game build is not supported` | The game is not build 1.0.2.1 |
 | `could not install hooks` | The mod could not start; another mod may use the same game functions |
+| Suspect Native: `the program has other code at +7a4150` | Version 0.9.3 or older is still installed. Replace the `.asi` with 0.9.4 or later |
 | No lines at all | VISE is not running, or the file is not in `plugins` |
 
 Known limits:
@@ -117,6 +119,8 @@ A release needs a clean `main` branch and never overwrites an existing version. 
 Version numbers: raise the last one for fixes, the middle one for new features.
 
 ## Source
+
+[KNOWLEDGE.md](KNOWLEDGE.md) records what is known about the game code the mod touches.
 
 The mod is `native_photo.cpp`, with `hires.h` and `window_shot.h` for high-res photos. `photo.cpp`, `build.cmd` and `build-vise.cmd` belong to older editions and are not needed.
 

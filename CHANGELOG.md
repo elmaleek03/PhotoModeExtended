@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.4 - 2026-12-29
+
+- Fixed: with the mod installed, Suspect Native refused to start the game ("the program has other code at +7a4150"). The mod no longer changes the code of the game's controller update (Windows version).
+
 ## 0.9.3 - 2026-12-23
 
 - Zoom and roll buttons change the stock menu's own settings, so both stay in step.

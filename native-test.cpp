@@ -105,7 +105,43 @@ static void GAME_CALL listDevices(uint32_t,void*,uint8_t* list) {   // count at 
 static bool GAME_CALL isPad(void*) {return true;}
 static void GAME_CALL currentReading(void*,void** out) {*out=reading;}
 static uint8_t *secondPad; // the game can feed one controller to several pads
-static void padFrame() {for(auto p:{pad,secondPad}) reinterpret_cast<void(GAME_CALL*)(uint8_t*)>(base+0x7A4150)(p);}
+// The game calls its pad update only through the pad's table of functions.
+static void padFrame() {for(auto p:{pad,secondPad}) (*reinterpret_cast<void(GAME_CALL**)(uint8_t*)>(base+0x65F1CD0))(p);}
+#ifdef _WIN32
+constexpr int hookCount=9;                                        // and the pad's place in that table
+// Suspect Native loads mods, then compares the beginning of the functions it replaces, then replaces them.
+static void* stockPad;                                            // set in main: MSVC cuts this sum to 32 bits in a constant
+static void*& padSlot() {return *reinterpret_cast<void**>(base+0x65F1CD0);}
+static bool suspectAccepts() {
+    const struct {uint64_t rva;std::vector<uint8_t> entry;} checked[]={
+        {0x59257E0,{0x56,0x48,0x83,0xEC,0x40,0x48,0x89,0xCE,0xE8,0x33,0x01,0x00,0x00}},
+        {0x2211010,{0x56,0x48,0x83,0xEC,0x20,0x48,0x89,0xCE,0xE8,0x83,0x48,0x71,0x03}},
+        {0x6AECE0,{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x83,0xEC,0x78}},
+        {0x7A4150,{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0xF8,0x00,0x00,0x00}},
+        {0x5398D0,{0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x53,0x48,0x81,0xEC,0x98,0x00,0x00,0x00}},
+        {0x298EE0,{0x41,0x57,0x41,0x56,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0x88,0x00,0x00,0x00}},
+        {0x43A0F00,{0x56,0x57,0x48,0x83,0xEC,0x48,0x48,0x8D,0x0D,0x5B,0x0C,0x71,0x05}},
+        {0x43A1C30,{0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0x48,0x0C,0x00,0x00}},
+        {0x43A16F0,{0x56,0x48,0x83,0xEC,0x20,0x48,0x8D,0x0D,0x6C,0x04,0x71,0x05}},
+        {0x43A0EC4,{0xE8,0xD7,0x49,0x58,0x01}}};                  // 0x2990A0 is a stand-in in this test
+    for(auto& c:checked) if(memcmp(base+c.rva,c.entry.data(),c.entry.size())) {printf("  changed: %llX\n",static_cast<unsigned long long>(c.rva));return false;}
+    return true;
+}
+// In place of the pad update: fills the pad by the game's own setters, as Suspect Native does.
+static int suspectCalls;static uint32_t suspectButtons;static float suspectY;
+static void suspectPad(uint8_t* p) {
+    ++suspectCalls;
+    memcpy(p+0x34,p+0x30,4);
+    reinterpret_cast<void(*)(uint8_t*,uint32_t)>(base+0x1BCF170)(p,1);
+    for(uint32_t i=2;i<16;i++) reinterpret_cast<void(*)(uint8_t*,uint32_t,uint32_t)>(base+0x439EEB0)(p,i,suspectButtons>>i&1);
+    const float sticks[]={0,-suspectY,0,0};memcpy(p+0x498,sticks,16);
+    memcpy(p+0x30,p+0x4A8,4);
+    reinterpret_cast<void(*)(uint8_t*,float,float)>(base+0x1FEC90)(p,0,-suspectY);
+    reinterpret_cast<void(*)(uint8_t*,float,float)>(base+0x20CD2B0)(p,0,0);
+}
+#else
+constexpr int hookCount=10;
+#endif
 static float pan=.3f,distance=6;
 static Vec lookNow{-1,0,0};
 static bool freshCamera=false;
@@ -233,6 +269,9 @@ int main(int argc,char** argv) {
     }
     assert(f);
     memcpy(base+0x98C13B0,base+0x6164AA0,16);     // the game's "no position" value
+#ifdef _WIN32
+    stockPad=base+0x7A4150;assert(padSlot()==stockPad);
+#endif
     camera=static_cast<uint8_t*>(_aligned_malloc(0x8000,32));aux=static_cast<uint8_t*>(_aligned_malloc(0x1000,32));
     memset(aux,0,0x1000);
     director=static_cast<uint8_t*>(_aligned_malloc(0x1000,32));memset(director,0,0x1000);
@@ -284,7 +323,7 @@ int main(int argc,char** argv) {
 #endif
     vise_plugin_info_v1 info{};
     puts("plugin:");
-    assert(init(&h,&info)==VISE_OK && hooks==10 && ticks==1);
+    assert(init(&h,&info)==VISE_OK && hooks==hookCount && ticks==1);
     run(true);
     tickFn(nullptr,0);
     puts("free camera:");
@@ -718,14 +757,52 @@ int main(int argc,char** argv) {
     stop(&h);assert(!hooks&&!ticks&&!huds);
     puts("after unload:");run(false);
 
-    for(failAt=0;failAt<10;failAt++) assert(init(&h,&info)==refused(VISE_ERR_UNAVAILABLE) && !hooks && !ticks);
+    for(failAt=0;failAt<hookCount;failAt++) assert(init(&h,&info)==refused(VISE_ERR_UNAVAILABLE) && !hooks && !ticks);
     failAt=-1;
+#ifdef _WIN32
+    assert(padSlot()==stockPad);                                  // every failed start put it back
+#endif
     if(!mainPart) {printf("Part \"%s\" passed.\n",argv[3]);return 0;}
     // Presets and speeds survive a restart.
     assert(init(&h,&info)==VISE_OK);frame(orbit);Sleep(10);frame(orbit);
     raw={1,0,0,0,0,0,0};padFrame();raw.buttons=0x801;padFrame();raw={};padFrame();frame(orbit);guideFrame();
     printf("  after restart: %s\n",drawn.c_str());assert(drawn.find("(2 LIGHTS)")!=std::string::npos&&drawn.find("90%")!=std::string::npos);
+    raw={0x8,0,0,0,0,0,0};padFrame();raw={};padFrame();frame(orbit);guideFrame();assert(drawn.find("EXTENDED|")==std::string::npos);  // Circle closes the tab
     stop(&h);assert(!hooks);
+#ifdef _WIN32
+    puts("with Suspect Native:");
+    {
+        assert(suspectAccepts());
+        uint8_t stockCode[32];memcpy(stockCode,stockPad,32);
+        auto step=[&](uint32_t buttons,float y){suspectButtons=buttons;suspectY=y;padFrame();return frame(orbit);};
+        lookNow={-1,0,0};
+        for(const bool pluginFirst:{true,false}) {
+            if(pluginFirst) {assert(init(&h,&info)==VISE_OK);assert(suspectAccepts()&&padSlot()!=stockPad);}
+            jump(0x7A4150,(void*)suspectPad);
+            if(!pluginFirst) assert(init(&h,&info)==VISE_OK);
+            suspectCalls=0;
+            Vec v{};
+            for(int i=0;i<10;i++) {Sleep(10);v=step(0,1);}
+            assert(near2(v.x,110)&&suspectCalls==20);             // orbit: the stick is not ours
+            auto held=[&]{uint32_t now;memcpy(&now,pad+0x30,4);return now;};
+            // Options + R1 opens the extra tab, Circle closes it: the game sees neither R1 nor Circle.
+            step(1u<<11,0);step(1u<<11|1u<<3,0);assert(held()==1u<<11);step(0,0);
+            step(1u<<5,0);assert(!held());step(0,0);step(1u<<5,0);assert(held()==1u<<5);step(0,0);
+            Sleep(160);step(1u<<8,0);assert(held()==1u<<8);       // Share: free camera
+            step(0,0);
+            for(int i=0;i<30;i++) {Sleep(10);v=step(0,1);}
+            step(0,0);
+            printf("  %s loaded first: flew to x=%.2f\n",pluginFirst?"plugin":"Suspect",v.x);
+            assert(v.x<109.3f&&v.x>108);
+            stop(&h);assert(!hooks&&padSlot()==stockPad);
+            memcpy(stockPad,stockCode,32);
+        }
+        // Another mod in that place already: nothing is changed.
+        padSlot()=(void*)suspectPad;
+        assert(init(&h,&info)==VISE_ERR_UNAVAILABLE&&!hooks&&!ticks&&padSlot()==(void*)suspectPad);
+        padSlot()=stockPad;
+    }
+#endif
     collisionSaved[0]^=1;assert(init(&h,&info)==refused(VISE_ERR_NOT_FOUND) && !hooks);collisionSaved[0]^=1;
     h.abi_minor=5;assert(init(&h,&info)==refused(VISE_ERR_ABI_MISMATCH) && !hooks);
     puts("Native Photo Mode tests passed.");

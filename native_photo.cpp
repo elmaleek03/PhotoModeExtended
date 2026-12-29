@@ -365,7 +365,13 @@ struct Buttons {
 
 using PadUpdate=void(GAME_CALL*)(uint8_t* pad);
 PadUpdate padOriginal;
+#ifdef _WIN32
+std::atomic<int> padInside{};                    // calls of padUpdate going on, for a safe unload
+#endif
 void GAME_CALL padUpdate(uint8_t* pad) {
+#ifdef _WIN32
+    struct Inside {Inside(){++padInside;} ~Inside(){--padInside;}} inside;
+#endif
     padOriginal(pad);
     const auto index=get<uint32_t>(pad+padIndex);
     if(index>=4) return;
@@ -1302,6 +1308,40 @@ template<class F,size_t N> vise_status_t hook(uint64_t rva,F* detour,F** origina
     d.expected_len=N;
     return host->register_hook(host->ctx,&d,id);
 }
+#ifdef _WIN32
+// The pad update is only ever called through its place in the pad's table of functions, so that
+// pointer is changed and the function keeps its own code. Suspect Native replaces the function
+// itself and refuses to start the game if its first bytes are not the stock ones. This way both
+// work, in either order: padOriginal is whatever stands at that address when it is called.
+constexpr uint64_t padFunction=0x07A4150,padSlot=0x65F1CD0;
+bool padSwapped=false;
+bool swapPadSlot(void* from,void* to) {
+    const auto slot=reinterpret_cast<void**>(game+padSlot);
+    DWORD old=0,ignored=0;
+    if(!VirtualProtect(slot,sizeof *slot,PAGE_READWRITE,&old)) return false;
+    const bool done=InterlockedCompareExchangePointer(slot,to,from)==from;
+    VirtualProtect(slot,sizeof *slot,old,&ignored);
+    return done;
+}
+vise_status_t hookPad() {
+    padOriginal=reinterpret_cast<PadUpdate>(game+padFunction);
+    padSwapped=swapPadSlot(reinterpret_cast<void*>(padOriginal),reinterpret_cast<void*>(&padUpdate));
+    if(padSwapped) return VISE_OK;
+    host->log(host->ctx,VISE_LOG_ERROR,view("PhotoModeExtended: another mod already took over the controller update"));
+    return VISE_ERR_UNAVAILABLE;
+}
+void unhookPad() {
+    if(!padSwapped) return;
+    padSwapped=false;
+    if(!swapPadSlot(reinterpret_cast<void*>(&padUpdate),reinterpret_cast<void*>(padOriginal))) {
+        // Another mod came after us and still calls padUpdate: this code has to stay.
+        HMODULE pinned;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&padUpdate),&pinned);
+        return;
+    }
+    for(int i=0;i<50 && (!i||padInside);i++) Sleep(20);         // a call that began before the swap
+}
+#endif
 void cleanup() {
     shotCancel=true;stage.end();
 #ifndef _WIN32
@@ -1313,7 +1353,11 @@ void cleanup() {
     if(addHook.id) host->unregister_hook(host->ctx,addHook);
     if(lightHook.id) host->unregister_hook(host->ctx,lightHook);
     if(textHook.id) host->unregister_hook(host->ctx,textHook);
+#ifdef _WIN32
+    unhookPad();
+#else
     if(padHook.id) host->unregister_hook(host->ctx,padHook);
+#endif
     if(updateHook.id) host->unregister_hook(host->ctx,updateHook);
     if(standingHook.id) host->unregister_hook(host->ctx,standingHook);
     if(framingHook.id) host->unregister_hook(host->ctx,framingHook);
@@ -1326,7 +1370,9 @@ constexpr uint8_t collisionBytes[]={0x56,0x57,0x55,0x53,0x48,0x83,0xEC,0x28,0x40
 constexpr uint8_t sweepBytes[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0x58,0x0E,0x00,0x00,0xC5,0xF8,0x29,0xBC,0x24};
 constexpr uint8_t updateBytes[]={0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0x30,0x01,0x00,0x00,0xC5,0x78,0x29,0xA4,0x24,0x20,0x01};
 constexpr uint8_t standingBytes[]={0x56,0x53,0x48,0x81,0xEC,0xB8,0x00,0x00,0x00,0xC5,0x78,0x29,0xB4,0x24,0xA0,0x00,0x00,0x00,0xC5,0x78,0x29,0xAC,0x24,0x90};
+#ifndef _WIN32
 constexpr uint8_t padBytes[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x81,0xEC,0xF8,0x00,0x00,0x00,0xC5,0x78,0x29,0x8C,0x24};
+#endif
 constexpr uint8_t textBytes[]={0x41,0x56,0x56,0x57,0x55,0x53,0x48,0x83,0xEC,0x50,0x48,0x89,0xCE,0x48,0x8B,0x49,0x10,0x48,0x89,0xD7};
 constexpr uint8_t lightBytes[]={0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x55,0x53,0x48,0x83,0xEC,0x78,0x8B,0x69,0x24,0x48,0x89,0xCE,0x85,0xED};
 constexpr uint8_t addBytes[]={0x41,0x57,0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xEC,0x30,0x8B,0x59,0x24,0x48,0x89,0xCE};
@@ -1351,7 +1397,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* api,vise_plugin_info_v1* info) {
     if(status==VISE_OK) status=hook(0x32237E0,&framingRead,&framingOriginal,framingBytes,&framingHook);
     if(status==VISE_OK) status=hook(0x3222D50,&orbitUpdate,&orbitOriginal,updateBytes,&updateHook);
     if(status==VISE_OK) status=hook(0x3220C70,&standingUpdate,&standingOriginal,standingBytes,&standingHook);
+#ifdef _WIN32
+    if(status==VISE_OK) status=hookPad();
+#else
     if(status==VISE_OK) status=hook(0x07A4150,&padUpdate,&padOriginal,padBytes,&padHook);
+#endif
     if(status==VISE_OK) status=hook(0x0C3F3E0,&textResolve,&textOriginal,textBytes,&textHook);
     if(status==VISE_OK) status=hook(0x2361430,&lightsApply,&lightsOriginal,lightBytes,&lightHook);
     if(status==VISE_OK) status=hook(0x2361BE0,&lightAdd,&addOriginal,addBytes,&addHook);
