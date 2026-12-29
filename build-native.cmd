@@ -33,15 +33,21 @@ for %%p in (photo menu) do (
   start /b "" cmd /c "(native-build\native-test.exe "%GAME%" native-build\part-%%p\PhotoModeExtended.asi %%p >native-build\part-%%p\out.txt 2>&1 && echo passed>native-build\part-%%p\passed.txt) & echo done>native-build\part-%%p\done.txt"
 )
 set "MAIN=0"
-native-build\native-test.exe "%GAME%" native-package\plugins\PhotoModeExtended.asi || set "MAIN=1"
+native-build\native-test.exe "%GAME%" native-package\plugins\PhotoModeExtended.asi >native-build\main-out.txt 2>&1 || set "MAIN=1"
 :waitparts
 if not exist native-build\part-photo\done.txt (ping -n 2 127.0.0.1 >nul & goto waitparts)
 if not exist native-build\part-menu\done.txt (ping -n 2 127.0.0.1 >nul & goto waitparts)
+type native-build\main-out.txt
 type native-build\part-photo\out.txt
 type native-build\part-menu\out.txt
-if not "%MAIN%"=="0" exit /b 1
-if not exist native-build\part-photo\passed.txt exit /b 1
-if not exist native-build\part-menu\passed.txt exit /b 1
+if not exist native-build\part-photo\passed.txt set "MAIN=1"
+if not exist native-build\part-menu\passed.txt set "MAIN=1"
+if not "%MAIN%"=="0" (
+  echo.
+  echo What failed:
+  findstr /c:"Assertion failed" /c:"too busy" /c:"crash " native-build\main-out.txt native-build\part-photo\out.txt native-build\part-menu\out.txt
+  exit /b 1
+)
 del /q native-package\plugins\PhotoModeExtended.dat 2>nul
 copy /y "%VISE%\LICENSE" native-package\VISE-LICENSE >nul || exit /b 1
 copy /y NATIVE.md native-package\README.md >nul || exit /b 1

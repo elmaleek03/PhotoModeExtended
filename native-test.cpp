@@ -245,6 +245,9 @@ int main(int argc,char** argv) {
         const auto sp=reinterpret_cast<uint64_t*>(e->ContextRecord->Rsp);
         for(int i=0;i<400;i++) {HMODULE m{};if(GetModuleHandleExA(6,reinterpret_cast<const char*>(sp[i]),&m)&&m) {GetModuleFileNameA(m,name,260);const char* s=strrchr(name,'\\');printf("  %s+%llX\n",s?s+1:name,static_cast<unsigned long long>(sp[i]-reinterpret_cast<uint64_t>(m)));if(i>150) break;}}
         fflush(stdout);_exit(9);});
+    // Windows 11 takes the precise timer away from programs whose window is hidden, unless told not to.
+    PROCESS_POWER_THROTTLING_STATE timer{PROCESS_POWER_THROTTLING_CURRENT_VERSION,PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,0};
+    SetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&timer,sizeof timer);
     timeBeginPeriod(1);                          // a Sleep(10) of 10 ms, not of whatever the PC's timer does
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 #endif
@@ -332,26 +335,30 @@ int main(int argc,char** argv) {
     auto set=[&](int b,float x,float y){raw={uint32_t(b),0,0,x,y,.5f,-.5f};padFrame();};
     auto director4=[&]{float v[4];memcpy(v,director+0x390,16);return std::vector<float>(v,v+4);};
     auto near2=[](float a,float b){return std::fabs(a-b)<.02f;};
-    auto fly=[&](float x,float y,int frames){Vec p{};set(0,x,y);for(int i=0;i<frames;i++){Sleep(10);p=frame(orbit);}set(0,0,0);return p;};
+    // How far 4 m/s goes in the time since, with a little to spare: a slow PC flies further in as many frames.
+    ULONGLONG flownFrom=0;
+    auto reach=[&]{return 4*float(GetTickCount64()-flownFrom+40)/1000;};
+    float most=0;
+    auto fly=[&](float x,float y,int frames){Vec p{};flownFrom=GetTickCount64();set(0,x,y);for(int i=0;i<frames;i++){Sleep(10);p=frame(orbit);}most=reach();set(0,0,0);return p;};
     auto click=[&](int b=2){Sleep(160);set(b,0,0);frame(orbit);set(0,0,0);frame(orbit);return frame(orbit);};
     Vec p=fly(0,1,10);assert(near2(p.x,110));                  // orbit mode ignores our stick
     for(int b:{r3,up}) {set(b,0,0);frame(orbit);p=fly(0,1,10);assert(near2(p.x,110));} // these belong to the game
     p=click();assert(near2(p.x,110)&&near2(p.y,200)&&near2(p.z,30));  // no jump on entry
     p=fly(0,1,30);                                             // looking at -x: forward is -x
     printf("  forward      x=%.2f y=%.2f z=%.2f\n",p.x,p.y,p.z);
-    assert(p.x<109.3f&&p.x>108&&near2(p.y,200)&&near2(p.z,30));
+    assert(p.x<109.3f&&110-p.x<most&&near2(p.y,200)&&near2(p.z,30));
     Vec q=fly(1,0,30);                                          // right of -x is +y
     printf("  right        x=%.2f y=%.2f z=%.2f\n",q.x,q.y,q.z);
-    assert(near2(q.x,p.x)&&q.y>200.7f&&q.y<202);
+    assert(near2(q.x,p.x)&&q.y>200.7f&&q.y-200<most);
     lookNow={0,.6f,.8f};Vec r=fly(0,1,30);                     // look up and north: climb
     printf("  forward+up   x=%.2f y=%.2f z=%.2f\n",r.x,r.y,r.z);
     assert(near2(r.x,q.x)&&r.y>q.y+.4f&&r.z>30.5f&&near2((r.y-q.y)/(r.z-30),.75f));
     Vec idle=frame(orbit);assert(near2(idle.x,r.x)&&near2(idle.z,r.z));  // stays put
     sweepHits=boomHits=true;idle=frame(orbit);assert(near2(idle.z,r.z));sweepHits=boomHits=false;
     // L2 and R2: straight down and up, whatever the camera looks at.
-    auto lift=[&](float l,float t){raw={0,l,t,0,0,.5f,-.5f};padFrame();Vec v{};for(int i=0;i<30;i++){Sleep(10);v=frame(orbit);}set(0,0,0);return v;};
+    auto lift=[&](float l,float t){raw={0,l,t,0,0,.5f,-.5f};padFrame();Vec v{};flownFrom=GetTickCount64();for(int i=0;i<30;i++){Sleep(10);v=frame(orbit);}most=reach();set(0,0,0);return v;};
     q=lift(0,1);printf("  R2           x=%.2f y=%.2f z=%.2f\n",q.x,q.y,q.z);
-    assert(near2(q.x,r.x)&&near2(q.y,r.y)&&q.z>r.z+.7f&&q.z<r.z+2);
+    assert(near2(q.x,r.x)&&near2(q.y,r.y)&&q.z>r.z+.7f&&q.z-r.z<most);
     idle=lift(1,0);printf("  L2           x=%.2f y=%.2f z=%.2f\n",idle.x,idle.y,idle.z);
     assert(near2(idle.x,r.x)&&near2(idle.y,r.y)&&idle.z<q.z-.7f);
     r=lift(1,1);assert(near2(r.z,idle.z));r=lift(0,0);assert(near2(r.z,idle.z));
@@ -742,7 +749,7 @@ int main(int argc,char** argv) {
         const float turn[]={0,0,0,1};memcpy(standing+0xC20,turn,16);
         const float angles[]={.7f,.4f};memcpy(standing+0xC60,angles,8);
         standing[0xC6C]=1;pack(standing+0x50,{50,60,7});
-        auto walk=[&](float x,float y){set(0,x,y);Vec v{};for(int i=0;i<30;i++){Sleep(10);v=standingFrame();}set(0,0,0);return v;};
+        auto walk=[&](float x,float y){set(0,x,y);Vec v{};flownFrom=GetTickCount64();for(int i=0;i<30;i++){Sleep(10);v=standingFrame();}most=reach();set(0,0,0);return v;};
         auto press=[&]{Sleep(160);set(share,0,0);Vec v=standingFrame();set(0,0,0);standingFrame();return v;};
         Vec a=standingFrame();assert(near2(a.x,50)&&near2(a.y,60)&&near2(a.z,7));
         a=walk(0,1);assert(near2(a.x,50)&&near2(a.y,60)&&near2(a.z,7));
@@ -752,7 +759,7 @@ int main(int argc,char** argv) {
         const float gone=(a.x-50)*ahead.x+(a.y-60)*ahead.y+(a.z-7)*ahead.z;
         const float total=std::sqrt((a.x-50)*(a.x-50)+(a.y-60)*(a.y-60)+(a.z-7)*(a.z-7));
         printf("  moved %.2f m, %.2f m of it forward\n",total,gone);
-        assert(gone>1&&gone<2.5f&&std::fabs(gone-total)<.02f);
+        assert(gone>1&&gone<most&&std::fabs(gone-total)<.02f);
         a=press();assert(near2(a.x,50)&&near2(a.y,60)&&near2(a.z,7));  // back exactly where it was
     }
     tickFn(nullptr,0);
@@ -796,10 +803,11 @@ int main(int argc,char** argv) {
             step(1u<<5,0);assert(!held());step(0,0);step(1u<<5,0);assert(held()==1u<<5);step(0,0);
             Sleep(160);step(1u<<8,0);assert(held()==1u<<8);       // Share: free camera
             step(0,0);
+            flownFrom=GetTickCount64();
             for(int i=0;i<30;i++) {Sleep(10);v=step(0,1);}
-            step(0,0);
+            most=reach();step(0,0);
             printf("  %s loaded first: flew to x=%.2f\n",pluginFirst?"plugin":"Suspect",v.x);
-            assert(v.x<109.3f&&v.x>108);
+            assert(v.x<109.3f&&110-v.x<most);
             stop(&h);assert(!hooks&&padSlot()==stockPad);
             memcpy(stockPad,stockCode,32);
         }

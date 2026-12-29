@@ -93,15 +93,11 @@ try {
         $null = $linux.Handle                     # keeps ExitCode readable
         # The tests measure real time, so the two systems take turns.
         $linux.WaitForExit()
-    }
-    & cmd.exe /c "`"$root\build-native.cmd`""
-    $windowsCode = $LASTEXITCODE
-    if ($linux) {
-        $linux.WaitForExit()
         Get-Content $linuxLog, "$linuxLog.err"
         if ($linux.ExitCode -ne 0) { throw 'The Linux build or its tests failed' }
     }
-    if ($windowsCode -ne 0) { throw 'The Windows build or its tests failed' }
+    & cmd.exe /c "`"$root\build-native.cmd`""
+    if ($LASTEXITCODE -ne 0) { throw 'The Windows build or its tests failed' }
 } finally {
     if ($linux -and -not $linux.HasExited) { $linux.WaitForExit() }
     if (Test-Path $linuxGame) { Remove-Item $linuxGame -Force }
