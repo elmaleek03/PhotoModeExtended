@@ -10,8 +10,9 @@ if not exist native-build mkdir native-build
 rem The plugin and its test do not depend on each other, so they compile at the same time.
 del /q native-package\plugins\PhotoModeExtended.asi native-build\native-test.exe 2>nul
 del /q native-build\test-built.txt native-build\hires-built.txt native-build\hires-passed.txt native-build\hires-test.exe 2>nul
-start /b "" cmd /c "cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /I"%VISE%\sdk\include" native-test.cpp /Fonative-build\ /Fenative-build\native-test.exe /link /BASE:0x300000000 >native-build\test-build.txt 2>&1 & echo done>native-build\test-built.txt"
-start /b "" cmd /c "cl /nologo /std:c++20 /EHsc /O2 /MT /W4 hires-test.cpp /Fonative-build\ /Fenative-build\hires-test.exe >native-build\hires-build.txt 2>&1 & (native-build\hires-test.exe >native-build\hires-out.txt 2>&1 && echo passed>native-build\hires-passed.txt) & echo done>native-build\hires-built.txt"
+cl /nologo /std:c++20 /EHsc /O2 /arch:AVX2 /fp:fast /MT /W4 /c test-scene.cpp /Fonative-build\ || exit /b 1
+start /b "" cmd /c "cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /I"%VISE%\sdk\include" native-test.cpp native-build\test-scene.obj /Fonative-build\ /Fenative-build\native-test.exe /link /BASE:0x300000000 >native-build\test-build.txt 2>&1 & echo done>native-build\test-built.txt"
+start /b "" cmd /c "cl /nologo /std:c++20 /EHsc /O2 /MT /W4 hires-test.cpp native-build\test-scene.obj /Fonative-build\ /Fenative-build\hires-test.exe >native-build\hires-build.txt 2>&1 & (native-build\hires-test.exe >native-build\hires-out.txt 2>&1 && echo passed>native-build\hires-passed.txt) & echo done>native-build\hires-built.txt"
 cl /nologo /std:c++20 /EHsc /O2 /MT /W4 /I"%VISE%\sdk\include" /LD native_photo.cpp /Fonative-build\ /link /OUT:native-package\plugins\PhotoModeExtended.asi /IMPLIB:native-build\native_photo.lib || exit /b 1
 :wait
 if not exist native-build\test-built.txt (ping -n 2 127.0.0.1 >nul & goto wait)

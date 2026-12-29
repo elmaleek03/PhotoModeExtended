@@ -13,10 +13,12 @@ version=$(sed -n 's/^#define PME_VERSION "\([^"]*\)".*/\1/p' "$root/version.h");
 package=${PACKAGE:-$out/PhotoModeExtended-PengVIn-$version.tar.gz}
 flags=(-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-attributes -Wno-format-truncation -I"$VISE/sdk/include")
 so=libphoto_mode_extended.so
+# No -ffast-math when linking: it would change how the whole test program calculates.
+g++ "${flags[@]}" -O3 -march=x86-64-v3 -ffast-math -c "$root/test-scene.cpp" -o "$out/test-scene.o"
 ( g++ "${flags[@]}" -fPIC -shared -fvisibility=hidden "$root/native_photo.cpp" "$here/pengvin_host.cpp" -o "$out/$so" \
     -static-libstdc++ -static-libgcc -Wl,--version-script="$here/exports.map" -Wl,-z,defs -Wl,-z,noexecstack -Wl,--exclude-libs,ALL -l:libz.a -lpthread -s ) & a=$!
-g++ "${flags[@]}" -Wno-unused-function "$root/native-test.cpp" -o "$out/native-test" -lz -ldl -lpthread & b=$!
-( g++ "${flags[@]}" "$root/hires-test.cpp" -o "$out/hires-test" -lpthread ) & c=$!
+g++ "${flags[@]}" -Wno-unused-function "$root/native-test.cpp" "$out/test-scene.o" -o "$out/native-test" -lz -ldl -lpthread & b=$!
+( g++ "${flags[@]}" "$root/hires-test.cpp" "$out/test-scene.o" -o "$out/hires-test" -lpthread ) & c=$!
 wait $a; wait $b; wait $c
 if [ -n "${COMPILE_ONLY:-}" ]; then "$out/hires-test"; echo "Compiled only, not tested against the game"; exit 0; fi
 cp "$GAME" "$out/game.exe.new" && mv "$out/game.exe.new" "$out/game.exe"

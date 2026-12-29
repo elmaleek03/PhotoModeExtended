@@ -110,4 +110,10 @@ PengVIn changes the orbit camera after this mod when its Third-Person FOV rows a
 ## Tests
 
 `build-native.cmd` maps the real executable at its preferred base and runs the game's own camera, pad, menu and light code. It never starts the game.
-Three processes run side by side (main, `photo`, `menu`). `release.ps1 -Check` adds the Linux build. Tests measure real frame time, so a heavily loaded PC can fail them.
+Three processes run side by side (main, `photo`, `menu`). `release.ps1 -Check` adds the Linux build, after the Windows tests.
+
+The mod takes Photo Mode as closed after 400 ms without a camera frame. The photo test draws a picture between two frames, so that drawing has to be fast:
+it is in `test-scene.cpp`, compiled with loose maths, and nothing else gets those flags. The test prints the longest time between two frames
+and stops with "This PC is too busy to test" at 400 ms. Usual values are below 100 ms.
+
+GitHub only compiles and runs the photo joining test (`COMPILE_ONLY`). The other tests need the game executable, which must never be uploaded.

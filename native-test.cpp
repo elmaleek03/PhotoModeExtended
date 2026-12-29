@@ -613,14 +613,14 @@ int main(int argc,char** argv) {
         const float opening=.4f;memcpy(director+0x398,&opening,4);memcpy(director+0x3B8,&opening,4);
         constexpr float haze=3;float seenOpening=-1;
         auto aperture=[&]{float v;memcpy(&v,camera+0x6F30,4);return v;};
-        ULONGLONG slowest=0;
+        ULONGLONG slowest=0,last=0;
         auto show=[&] {                                              // one frame of the "game"
 #ifdef _WIN32
             MSG m;while(PeekMessageW(&m,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&m);
 #endif
             // After 400 ms without a frame the mod takes Photo Mode as closed, and nothing below can work.
-            static ULONGLONG last=0;const auto began=GetTickCount64();
-            if(last&&began-last<5000) slowest=std::max(slowest,began-last);
+            const auto began=GetTickCount64();
+            if(last) slowest=std::max(slowest,began-last);
             if(slowest>=400) {printf("This PC is too busy to test: %d ms between two frames.\n",int(slowest));exit(3);}
             frame(orbit);last=GetTickCount64();
             if(memcmp(shown.data(),camera+0x20,0x54)||picture.data.empty()||aperture()!=seenOpening) {
@@ -706,7 +706,7 @@ int main(int argc,char** argv) {
                 printf("  file %dx%d: error %.2f, stretched screenshot %.2f\n",made.w,made.h,e,s);
                 assert(e<s*.8 && soft<softStretched*.65 && softStretched*.65<11);
             }
-            assert(found);
+            assert(found);last=0;                                  // no frames were needed meanwhile
 #ifdef _WIN32
             Gdiplus::GdiplusShutdown(token);
 #endif
