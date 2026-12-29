@@ -113,6 +113,9 @@ The version lives only in `version.h`. Release files go to `dist\<version>`, whi
 1. `.\set-version.ps1 0.9.4` changes `version.h` and starts a section in `CHANGELOG.md`. Fill that in.
 2. `.\release.ps1 -Check` builds, tests and packages both systems into `native-build\candidate`. Try the plugin in the game.
 3. Commit, then run `.\release.ps1`. It builds and tests again, writes the packages and `SHA256SUMS.txt` to `dist\0.9.4`, and adds the git tag `v0.9.4`. It pushes nothing.
+4. `.\release.ps1 -Publish` puts that release on GitHub: it pushes `main` and the tag, and uploads the files with the notes from `CHANGELOG.md`. Used instead of step 3, it does both. Needs the GitHub CLI, logged in.
+
+On every push, GitHub compiles both versions (`.github/workflows/build.yml`). It cannot run the tests that need the game, and it publishes nothing.
 
 A release needs a clean `main` branch and never overwrites an existing version. Set `VISE` and `GAME` as above. The Linux build runs in WSL with g++ 13 and zlib1g-dev; `-SkipLinux` leaves it out.
 

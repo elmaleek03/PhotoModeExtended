@@ -21,6 +21,8 @@ type native-build\hires-build.txt
 type native-build\hires-out.txt
 if not exist native-build\hires-passed.txt exit /b 1
 if not exist native-build\native-test.exe exit /b 1
+rem GitHub sets this: the rest needs the game.
+if defined COMPILE_ONLY echo Compiled only, not tested against the game & exit /b 0
 del /q native-package\plugins\PhotoModeExtended.dat 2>nul
 rem The slow parts run beside the rest, each with its own copy of the plugin and settings.
 for %%p in (photo menu) do (

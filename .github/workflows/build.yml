@@ -1,0 +1,53 @@
+# Compiles both versions and runs the photo joining test. The other tests need the game's own
+# executable, which cannot be here: release.ps1 runs them on a PC that has it.
+# Publishes nothing.
+name: Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  COMPILE_ONLY: 1
+  VISE_COMMIT: d77e1442d04a4bd2c342f5513ddb0519cbab7d95
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-24.04 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the VISE SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: letilav0/VISE
+          ref: ${{ env.VISE_COMMIT }}
+          path: vise-source
+          persist-credentials: false
+      - name: Compile
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          VISE: ${{ github.workspace }}\vise-source
+        run: call build-native.cmd
+      - name: Compile
+        if: runner.os == 'Linux'
+        env:
+          VISE: ${{ github.workspace }}/vise-source
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy g++ zlib1g-dev
+          bash linux/build.sh

@@ -4,7 +4,9 @@
 # PACKAGE=/path/name.tar.gz chooses where the package goes; release.ps1 uses it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(dirname "$here")
-: "${GAME:?Set GAME to game_scarlett_master.exe}" "${VISE:?Set VISE to a VISE source checkout}"
+# COMPILE_ONLY=1 stops before the tests that need the game; GitHub uses it.
+[ -n "${COMPILE_ONLY:-}" ] || : "${GAME:?Set GAME to game_scarlett_master.exe}"
+: "${VISE:?Set VISE to a VISE source checkout}"
 # Built and tested outside the project: tests write settings and photos, and Windows drives are slow.
 out=${OUT:-$HOME/.cache/photo-mode-extended-build}; mkdir -p "$out"; rm -rf "$out"/part-*; mkdir -p "$out"/part-{main,photo2,photo4,menu}
 version=$(sed -n 's/^#define PME_VERSION "\([^"]*\)".*/\1/p' "$root/version.h"); : "${version:?No version in version.h}"
@@ -16,6 +18,7 @@ so=libphoto_mode_extended.so
 g++ "${flags[@]}" -Wno-unused-function "$root/native-test.cpp" -o "$out/native-test" -lz -ldl -lpthread & b=$!
 ( g++ "${flags[@]}" "$root/hires-test.cpp" -o "$out/hires-test" -lpthread ) & c=$!
 wait $a; wait $b; wait $c
+if [ -n "${COMPILE_ONLY:-}" ]; then "$out/hires-test"; echo "Compiled only, not tested against the game"; exit 0; fi
 cp "$GAME" "$out/game.exe.new" && mv "$out/game.exe.new" "$out/game.exe"
 pids=()
 for part in main photo2 photo4 menu; do
@@ -26,7 +29,7 @@ done
 "$out/hires-test" >"$out/hires.txt" 2>&1 & pids+=($!)
 bad=0; for p in "${pids[@]}"; do wait "$p" || bad=1; done
 if [ $bad = 1 ]; then for f in "$out"/part-*/out.txt "$out/hires.txt"; do tail -n 1 "$f" | grep -q "passed\.$" || { echo "== $f"; tail -n 25 "$f"; }; done; echo FAILED; exit 1; fi
-tail -qn 1 "$out"/part-*/out.txt "$out/hires.txt"; grep -hE "error|soft|[24]x:" "$out"/part-photo*/out.txt || true
+tail -qn 1 "$out"/part-*/out.txt "$out/hires.txt"; grep -hE "error|soft|[24]x:|longest" "$out"/part-photo*/out.txt || true
 pack=$out/package/photo-mode-extended; rm -rf "$out/package"; mkdir -p "$pack"
 cp "$out/$so" "$here/README.md" "$pack/"; sed "s/@VERSION@/$version/" "$here/mod.toml" >"$pack/mod.toml"; cp "$VISE/LICENSE" "$pack/VISE-LICENSE"; cp "$here/PENGVIN-MOD-LICENSE" "$here/ZLIB-LICENSE" "$pack/"
 tar -C "$out/package" --owner=0 --group=0 -czf "$package" photo-mode-extended
